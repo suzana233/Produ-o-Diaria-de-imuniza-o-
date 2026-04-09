@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gestão de Imunização - Consolidado</title>
+    <style>
+        :root {
+            --primary: #006064;
+            --secondary: #00838f;
+            --accent: #ff6f00;
+            --bg: #f0f2f5;
+        }
+
+        body { font-family: 'Segoe UI', Arial, sans-serif; background: var(--bg); margin: 20px; line-height: 1.6; }
+        .container { max-width: 1100px; margin: auto; background: white; padding: 20px; border-radius: 10px; box-shadow: 0 5px 15px rgba(0,0,0,0.1); }
+        
+        h2, h3 { color: var(--primary); border-left: 5px solid var(--accent); padding-left: 10px; }
+        
+        /* Formulário */
+        .form-box { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 15px; background: #e0f2f1; padding: 20px; border-radius: 8px; margin-bottom: 30px; }
+        label { display: block; font-weight: bold; font-size: 0.85em; margin-bottom: 5px; }
+        input, select { width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 5px; }
+        
+        .btn { padding: 10px 20px; border: none; border-radius: 5px; cursor: pointer; font-weight: bold; transition: 0.3s; }
+        .btn-add { background: var(--secondary); color: white; height: 42px; align-self: end; }
+        .btn-add:hover { background: var(--primary); }
+
+        /* Estilo das Tabelas */
+        .table-container { overflow-x: auto; margin-top: 15px; }
+        table { width: 100%; border-collapse: collapse; background: white; margin-bottom: 20px; }
+        th, td { border: 1px solid #ddd; padding: 10px; text-align: center; font-size: 0.9em; }
+        th { background: var(--primary); color: white; }
+        tr:nth-child(even) { background: #f9f9f9; }
+
+        /* Blocos de Relatório */
+        .report-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 20px; }
+        .report-card { background: #fff; border: 1px solid #ddd; padding: 15px; border-radius: 8px; }
+        
+        .tab-btn-container { margin-bottom: 20px; border-bottom: 2px solid #ddd; }
+        .tab-btn { padding: 10px 20px; border: none; background: #eee; cursor: pointer; margin-right: 5px; border-radius: 5px 5px 0 0; }
+        .tab-btn.active { background: var(--accent); color: white; }
+        
+        .btn-danger { background: #c62828; color: white; font-size: 0.8em; margin-top: 50px; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>💉 Controle de Vacinação: Diário e Mensal</h2>
+
+    <div class="form-box">
+        <div>
+            <label>Data:</label>
+            <input type="date" id="data">
+        </div>
+        <div>
+            <label>Unidade:</label>
+            <select id="unidade">
+                <option>Centro 1</option>
+                <option>Centro 2</option>
+                <option>Cal</option>
+                <option>Tatús</option>
+                <option>Barro Vermelho</option>
+                <option>Labino</option>
+            </select>
+        </div>
+        <div>
+            <label>Vacina:</label>
+            <select id="vacina">
+                <option>Bronquiolite (Palivizumabe)</option>
+                <option>Raiva</option>
+                <option>Dengue</option>
+                <option>Gripe (Influenza)</option>
+                <option>Covid-19</option>
+                <option>BCG</option>
+                <option>Poliomielite (VIP/VOP)</option>
+                <option>Outras</option>
+            </select>
+        </div>
+        <div>
+            <label>Doses:</label>
+            <input type="number" id="qtd" min="1" value="1">
+        </div>
+        <button class="btn btn-add" onclick="registrar()">Lançar</button>
+    </div>
+
+    <div class="tab-btn-container">
+        <button class="tab-btn active" onclick="mostrarSecao('lista')">Lançamentos</button>
+        <button class="tab-btn" onclick="gerarRelatorios(); mostrarSecao('consolidado')">Ver Consolidados</button>
+    </div>
+
+    <div id="secao-lista">
+        <h3>Histórico de Lançamentos</h3>
+        <div class="table-container">
+            <table id="tabelaDados">
+                <thead>
+                    <tr>
+                        <th>Data</th>
+                        <th>Unidade</th>
+                        <th>Vacina</th>
+                        <th>Qtd</th>
+                        <th>Ações</th>
+                    </tr>
+                </thead>
+                <tbody id="corpoTabela"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <div id="secao-consolidado" style="display:none;">
+        <div class="report-grid">
+            <div class="report-card">
+                <h3>📅 Consolidado Diário (Hoje)</h3>
+                <p id="infoDataHoje" style="font-weight:bold; color: var(--secondary);"></p>
+                <div id="resumoDiario"></div>
+            </div>
+
+            <div class="report-card">
+                <h3>📊 Consolidado Mensal (Total)</h3>
+                <div id="resumoMensal"></div>
+            </div>
+        </div>
+        
+        <div class="report-card" style="margin-top: 20px;">
+            <h3>🦠 Total por Tipo de Vacina (Mês)</h3>
+            <div id="resumoPorVacina"></div>
+        </div>
+    </div>
+
+    <button class="btn btn-danger" onclick="limparBanco()">Zerar Todos os Dados</button>
+</div>
+
+<script>
+    let registros = JSON.parse(localStorage.getItem('vacinacao_v3')) || [];
+
+    function registrar() {
+        const data = document.getElementById('data').value;
+        const unidade = document.getElementById('unidade').value;
+        const vacina = document.getElementById('vacina').value;
+        const qtd = parseInt(document.getElementById('qtd').value);
+
+        if(!data || isNaN(qtd)) return alert("Preencha todos os campos!");
+
+        registros.push({ id: Date.now(), data, unidade, vacina, qtd });
+        salvar();
+        document.getElementById('qtd').value = 1;
+    }
+
+    function salvar() {
+        localStorage.setItem('vacinacao_v3', JSON.stringify(registros));
+        renderizarTabela();
+    }
+
+    function renderizarTabela() {
+        const corpo = document.getElementById('corpoTabela');
+        corpo.innerHTML = '';
+        registros.sort((a,b) => new Date(b.data) - new Date(a.data));
+
+        registros.forEach(r => {
+            corpo.innerHTML += `
+                <tr>
+                    <td>${r.data.split('-').reverse().join('/')}</td>
+                    <td>${r.unidade}</td>
+                    <td>${r.vacina}</td>
+                    <td><b>${r.qtd}</b></td>
+                    <td><button onclick="excluir(${r.id})" style="background:none; border:none; color:red; cursor:pointer;">Excluir</button></td>
+                </tr>`;
+        });
+    }
+
+    function gerarRelatorios() {
+        const hojeISO = new Date().toISOString().split('T')[0];
+        document.getElementById('infoDataHoje').innerText = `Data: ${hojeISO.split('-').reverse().join('/')}`;
+
+        const diário = {};
+        const mensalUnidade = {};
+        const mensalVacina = {};
+
+        registros.forEach(r => {
+            // Lógica Diária (Apenas registros da data de hoje)
+            if(r.data === hojeISO) {
+                diário[r.unidade] = (diário[r.unidade] || 0) + r.qtd;
+            }
+            // Lógica Mensal (Total por Unidade)
+            mensalUnidade[r.unidade] = (mensalUnidade[r.unidade] || 0) + r.qtd;
+            // Lógica Mensal (Total por Vacina)
+            mensalVacina[r.vacina] = (mensalVacina[r.vacina] || 0) + r.qtd;
+        });
+
+        // HTML Diário
+        let htmlDiario = '<table><tr><th>Unidade</th><th>Doses</th></tr>';
+        for(let u in diário) htmlDiario += `<tr><td>${u}</td><td>${diário[u]}</td></tr>`;
+        document.getElementById('resumoDiario').innerHTML = Object.keys(diário).length ? htmlDiario + '</table>' : '<p>Nenhum registro hoje.</p>';
+
+        // HTML Mensal Unidade
+        let htmlMensalU = '<table><tr><th>Unidade</th><th>Total Acumulado</th></tr>';
+        for(let u in mensalUnidade) htmlMensalU += `<tr><td>${u}</td><td>${mensalUnidade[u]}</td></tr>`;
+        document.getElementById('resumoMensal').innerHTML = htmlMensalU + '</table>';
+
+        // HTML Mensal Vacina
+        let htmlVacina = '<table><tr><th>Vacina</th><th>Total Acumulado</th></tr>';
+        for(let v in mensalVacina) htmlVacina += `<tr><td>${v}</td><td>${mensalVacina[v]}</td></tr>`;
+        document.getElementById('resumoPorVacina').innerHTML = htmlVacina + '</table>';
+    }
+
+    function mostrarSecao(secao) {
+        document.getElementById('secao-lista').style.display = secao === 'lista' ? 'block' : 'none';
+        document.getElementById('secao-consolidado').style.display = secao === 'consolidado' ? 'block' : 'none';
+        
+        const btns = document.querySelectorAll('.tab-btn');
+        btns[0].classList.toggle('active', secao === 'lista');
+        btns[1].classList.toggle('active', secao === 'consolidado');
+    }
+
+    function excluir(id) {
+        registros = registros.filter(r => r.id !== id);
+        salvar();
+    }
+
+    function limparBanco() {
+        if(confirm("ATENÇÃO: Isso apagará TODOS os dados do histórico. Confirma?")) {
+            registros = [];
+            salvar();
+            location.reload();
+        }
+    }
+
+    // Início
+    document.getElementById('data').valueAsDate = new Date();
+    renderizarTabela();
+</script>
+
+</body>
+</html>
